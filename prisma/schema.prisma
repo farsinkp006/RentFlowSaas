@@ -1,0 +1,1070 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -------------------------------------------------------------
+// ENUMS
+// -------------------------------------------------------------
+
+enum UserRole {
+  SUPER_ADMIN
+  OWNER
+  MANAGER
+  STAFF
+  TENANT
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum PropertyType {
+  RESIDENTIAL
+  COMMERCIAL
+  PG_HOSTEL
+  LAND
+  EQUIPMENT_VEHICLE
+}
+
+enum UnitStatus {
+  VACANT
+  OCCUPIED
+  UNDER_MAINTENANCE
+  NOTICE_PERIOD
+}
+
+enum UtilityType {
+  ELECTRICITY
+  WATER
+  GAS
+  OTHER
+}
+
+enum TenantStatus {
+  LEAD
+  ACTIVE
+  NOTICE_GIVEN
+  VACATED
+  BLACKLISTED
+}
+
+enum IdProofType {
+  AADHAAR
+  PAN
+  DRIVING_LICENSE
+  PASSPORT
+  VOTER_ID
+  OTHER
+}
+
+enum BillingCycle {
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+  DAILY
+  CUSTOM
+}
+
+enum LateFeeType {
+  FLAT
+  PERCENTAGE
+  PER_DAY
+}
+
+enum LeaseStatus {
+  DRAFT
+  ACTIVE
+  NOTICE_SERVED
+  EXPIRED
+  TERMINATED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum InvoiceItemType {
+  BASE_RENT
+  MAINTENANCE_CAM
+  ELECTRICITY
+  WATER
+  GAS
+  PARKING
+  LATE_FEE
+  ADJUSTMENT
+  DISCOUNT
+}
+
+enum PaymentMethod {
+  UPI
+  CASH
+  BANK_TRANSFER
+  CHEQUE
+  GATEWAY_ONLINE
+}
+
+enum PaymentStatus {
+  SUCCESS
+  PENDING
+  FAILED
+  BOUNCED
+  REVERSED
+}
+
+enum PaymentGatewayProvider {
+  MANUAL
+  MOCK
+  RAZORPAY
+  CASHFREE
+}
+
+enum DepositStatus {
+  HELD
+  PARTIALLY_REFUNDED
+  SETTLED
+}
+
+enum DepositTransactionType {
+  COLLECTION
+  DAMAGE_DEDUCTION
+  UNPAID_RENT_DEDUCTION
+  REFUND
+}
+
+enum ExpenseCategory {
+  PLUMBING
+  ELECTRICAL
+  PAINTING
+  CIVIL_REPAIRS
+  PROPERTY_TAX
+  SALARY
+  INTERNET_UTILITIES
+  INSURANCE
+  CLEANING
+  OTHER
+}
+
+enum MaintenancePriority {
+  LOW
+  MEDIUM
+  HIGH
+  EMERGENCY
+}
+
+enum MaintenanceStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  CANCELLED
+}
+
+enum DocumentEntityType {
+  TENANT
+  UNIT
+  PROPERTY
+  LEASE
+}
+
+enum DocumentType {
+  AGREEMENT
+  POLICE_VERIFICATION
+  ID_PROOF
+  PROPERTY_PHOTO
+  RECEIPT
+  EXPENSE_BILL
+  OTHER
+}
+
+enum NotificationChannel {
+  WHATSAPP
+  SMS
+  EMAIL
+  IN_APP
+}
+
+enum NotificationTrigger {
+  UPCOMING_DUE
+  DUE_DATE
+  OVERDUE_REMINDER
+  PAYMENT_RECEIVED
+  LEASE_EXPIRY_WARNING
+  WELCOME_ONBOARDING
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  IMPERSONATE
+  WAIVE_CHARGE
+  STATUS_CHANGE
+}
+
+// -------------------------------------------------------------
+// 1. TENANCY & AUTHENTICATION
+// -------------------------------------------------------------
+
+model Organization {
+  id                     String        @id @default(cuid())
+  name                   String
+  slug                   String        @unique
+  businessType           String?       // Individual, Proprietorship, LLP, Pvt Ltd
+  pan                    String?
+  gstin                  String?
+  addressLine1           String?
+  addressLine2           String?
+  city                   String?
+  state                  String?
+  pincode                String?
+  logoUrl                String?
+  currency               String        @default("INR")
+  timezone               String        @default("Asia/Kolkata")
+
+  // Numbering Configurations
+  receiptPrefix          String        @default("REC-")
+  receiptNextNumber      Int           @default(1001)
+  invoicePrefix          String        @default("INV-")
+  invoiceNextNumber      Int           @default(1001)
+
+  // Settlement / Payment Details
+  bankAccountName        String?
+  bankAccountNumber      String?
+  bankIfsc               String?
+  upiId                  String?
+  absorbGatewayFee       Boolean       @default(false)
+
+  // Default Billing Rules
+  defaultBillingDay      Int           @default(1)
+  defaultGracePeriodDays Int           @default(5)
+
+  isActive               Boolean       @default(true)
+  createdById            String?
+  createdAt              DateTime      @default(now()) @db.Timestamptz
+  updatedAt              DateTime      @updatedAt @db.Timestamptz
+  deletedAt              DateTime?     @db.Timestamptz
+
+  // Relations
+  members                OrganizationMember[]
+  properties             Property[]
+  units                  Unit[]
+  tenants                Tenant[]
+  leases                 Lease[]
+  invoices               Invoice[]
+  payments               Payment[]
+  paymentAllocations     PaymentAllocation[]
+  deposits               Deposit[]
+  depositTransactions    DepositTransaction[]
+  meterReadings          MeterReading[]
+  utilityRates           UtilityRate[]
+  expenses               Expense[]
+  maintenanceRequests    MaintenanceRequest[]
+  documents              Document[]
+  notificationTemplates  NotificationTemplate[]
+  notificationLogs       NotificationLog[]
+  reminderRules          ReminderRule[]
+  agreementTemplates     AgreementTemplate[]
+  auditLogs              AuditLog[]
+  subscriptions          Subscription[]
+  importJobs             ImportJob[]
+
+  @@index([deletedAt])
+}
+
+model User {
+  id                String               @id @default(cuid())
+  email             String?              @unique
+  phone             String               @unique // E.164 formatted, e.g. +919876543210
+  name              String
+  passwordHash      String?              // Nullable for phone OTP-only users (tenants)
+  avatarUrl         String?
+  isPhoneVerified   Boolean              @default(false)
+  isEmailVerified   Boolean              @default(false)
+  createdAt         DateTime             @default(now()) @db.Timestamptz
+  updatedAt         DateTime             @updatedAt @db.Timestamptz
+  deletedAt         DateTime?            @db.Timestamptz
+
+  memberships       OrganizationMember[]
+  tenantProfiles    Tenant[]             // One user can have tenant profiles across orgs
+  sessions          Session[]
+  auditLogs         AuditLog[]
+
+  @@index([phone])
+  @@index([email])
+}
+
+model OrganizationMember {
+  id                String            @id @default(cuid())
+  organizationId    String
+  userId            String
+  role              UserRole          @default(STAFF)
+  customPermissions Json?             // e.g. { "canRecordPayment": true, "canViewReports": false }
+  status            MembershipStatus  @default(ACTIVE)
+  createdById       String?
+  createdAt         DateTime          @default(now()) @db.Timestamptz
+  updatedAt         DateTime          @updatedAt @db.Timestamptz
+
+  organization      Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([organizationId])
+  @@index([userId])
+}
+
+model Session {
+  id           String    @id @default(cuid())
+  userId       String
+  tokenHash    String    @unique
+  userAgent    String?
+  ipAddress    String?
+  expiresAt    DateTime  @db.Timestamptz
+  createdAt    DateTime  @default(now()) @db.Timestamptz
+  updatedAt    DateTime  @updatedAt @db.Timestamptz
+
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model OtpVerification {
+  id          String    @id @default(cuid())
+  phone       String    // E.164 phone
+  otpHash     String    // Hashed OTP
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  expiresAt   DateTime  @db.Timestamptz
+  consumed    Boolean   @default(false)
+  createdAt   DateTime  @default(now()) @db.Timestamptz
+
+  @@index([phone, consumed])
+  @@index([expiresAt])
+}
+
+// -------------------------------------------------------------
+// 2. PROPERTIES, UNITS & UTILITIES
+// -------------------------------------------------------------
+
+model Property {
+  id              String         @id @default(cuid())
+  organizationId  String
+  name            String
+  type            PropertyType   @default(RESIDENTIAL)
+  address         String
+  city            String
+  state           String
+  pincode         String
+  latitude        Float?
+  longitude       Float?
+  photos          String[]       @default([])
+  notes           String?
+  coOwnerSplits   Json?          // e.g. [{"name": "Partner A", "splitPercent": 50}]
+  createdById     String?
+  createdAt       DateTime       @default(now()) @db.Timestamptz
+  updatedAt       DateTime       @updatedAt @db.Timestamptz
+  deletedAt       DateTime?      @db.Timestamptz
+
+  organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  units           Unit[]
+  expenses        Expense[]
+  utilityRates    UtilityRate[]
+
+  @@index([organizationId])
+  @@index([deletedAt])
+}
+
+model Unit {
+  id                      String         @id @default(cuid())
+  organizationId          String
+  propertyId              String
+  unitNumber              String         // Flat 101, Room A, Bed 2
+  floor                   String?
+  carpetAreaSqft          Decimal?       @db.Decimal(10, 2)
+  type                    String?        // 1BHK, 2BHK, Shop, Office, Bed
+  defaultRentPaise        BigInt         @default(0)
+  defaultDepositPaise     BigInt         @default(0)
+  status                  UnitStatus     @default(VACANT)
+  amenities               String[]       @default([])
+  electricityMeterNumber  String?
+  waterMeterNumber        String?
+  createdById             String?
+  createdAt               DateTime       @default(now()) @db.Timestamptz
+  updatedAt               DateTime       @updatedAt @db.Timestamptz
+  deletedAt               DateTime?      @db.Timestamptz
+
+  organization            Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  property                Property       @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  leases                  Lease[]
+  meterReadings           MeterReading[]
+  maintenanceRequests     MaintenanceRequest[]
+  expenses                Expense[]
+
+  @@unique([propertyId, unitNumber])
+  @@index([organizationId])
+  @@index([propertyId])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model UtilityRate {
+  id               String       @id @default(cuid())
+  organizationId   String
+  propertyId       String?      // Optional: specific to a property or org-wide default
+  utilityType      UtilityType  @default(ELECTRICITY)
+  ratePerUnitPaise BigInt
+  effectiveFrom    DateTime     @db.Date
+  createdAt        DateTime     @default(now()) @db.Timestamptz
+  updatedAt        DateTime     @updatedAt @db.Timestamptz
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  property         Property?    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([propertyId])
+}
+
+model MeterReading {
+  id                 String       @id @default(cuid())
+  organizationId     String
+  unitId             String
+  utilityType        UtilityType  @default(ELECTRICITY)
+  readingDate        DateTime     @db.Date
+  previousReading    Decimal      @db.Decimal(12, 3)
+  currentReading     Decimal      @db.Decimal(12, 3)
+  unitsConsumed      Decimal      @db.Decimal(12, 3)
+  ratePerUnitPaise   BigInt
+  totalAmountPaise   BigInt
+  photoUrl           String?
+  isBilled           Boolean      @default(false)
+  createdById        String?
+  createdAt          DateTime     @default(now()) @db.Timestamptz
+  updatedAt          DateTime     @updatedAt @db.Timestamptz
+
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  unit               Unit         @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([unitId, isBilled])
+}
+
+// -------------------------------------------------------------
+// 3. TENANTS, CONTACTS & DOCUMENTS
+// -------------------------------------------------------------
+
+model Tenant {
+  id                     String         @id @default(cuid())
+  organizationId         String
+  userId                 String?        // Bound when tenant logs into the tenant portal
+  fullName               String
+  phone                  String
+  whatsappNumber         String?
+  email                  String?
+  photoUrl               String?
+  occupation             String?
+  permanentAddress       String?
+  idProofType            IdProofType?
+  idProofNumberEncrypted String?        // Encrypted Aadhaar / PAN
+  idProofNumberMasked    String?        // e.g. "XXXX-XXXX-9874"
+  idProofUrl             String?
+  status                 TenantStatus   @default(ACTIVE)
+  advanceBalancePaise    BigInt         @default(0) // Surplus / advance payment credit in paise
+  preferredLanguage      String         @default("en-IN") // en-IN, ml-IN, hi-IN
+  virtualAccountId       String?        // Razorpay / Cashfree Virtual Account ID
+  virtualAccountNumber   String?        // Dedicated bank account number for NEFT/IMPS auto-reconcile
+  virtualAccountIfsc     String?
+  notes                  String?
+  tags                   String[]       @default([])
+  createdById            String?
+  createdAt              DateTime       @default(now()) @db.Timestamptz
+  updatedAt              DateTime       @updatedAt @db.Timestamptz
+  deletedAt              DateTime?      @db.Timestamptz
+
+  organization           Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user                   User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  contacts               TenantContact[]
+  leaseTenants           LeaseTenant[]
+  invoices               Invoice[]
+  payments               Payment[]
+  deposits               Deposit[]
+  maintenanceRequests    MaintenanceRequest[]
+  notificationLogs       NotificationLog[]
+
+  @@unique([organizationId, phone])
+  @@index([organizationId])
+  @@index([phone])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model TenantContact {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  relation    String   // Parent, Spouse, Guarantor, Employer
+  phone       String
+  isEmergency Boolean  @default(false)
+  createdAt   DateTime @default(now()) @db.Timestamptz
+  updatedAt   DateTime @updatedAt @db.Timestamptz
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model Document {
+  id             String             @id @default(cuid())
+  organizationId String
+  entityType     DocumentEntityType
+  entityId       String
+  title          String
+  documentType   DocumentType       @default(OTHER)
+  fileUrl        String
+  fileSizeBytes  Int?
+  mimeType       String?
+  expiresAt      DateTime?          @db.Date
+  esignRequestId String?
+  esignStatus    String?            // NONE, SENT, SIGNED, DECLINED
+  esignSignedAt  DateTime?          @db.Timestamptz
+  createdById    String?
+  createdAt      DateTime           @default(now()) @db.Timestamptz
+  updatedAt      DateTime           @updatedAt @db.Timestamptz
+
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([entityType, entityId])
+}
+
+// -------------------------------------------------------------
+// 4. LEASES, SCHEDULES & AGREEMENTS
+// -------------------------------------------------------------
+
+model Lease {
+  id                      String        @id @default(cuid())
+  organizationId          String
+  unitId                  String
+  leaseNumber             String        // e.g. LSE-2026-001
+  startDate               DateTime      @db.Date
+  endDate                 DateTime      @db.Date
+  billingCycle            BillingCycle  @default(MONTHLY)
+  billingDay              Int           @default(1) // 1 to 28
+  rentAmountPaise         BigInt        // Base rent in paise
+  maintenanceAmountPaise  BigInt        @default(0) // CAM charges in paise
+  securityDepositPaise    BigInt        @default(0) // Total security deposit in paise
+  
+  // Escalation rule (e.g. 5% every 11 months)
+  escalationPercentage    Decimal       @default(0) @db.Decimal(5, 2)
+  escalationPeriodMonths  Int           @default(11)
+  
+  // Policy & Rules
+  noticePeriodDays        Int           @default(30)
+  lockInPeriodMonths      Int           @default(6)
+  lateFeeType             LateFeeType   @default(FLAT)
+  lateFeeAmountPaise      BigInt        @default(0)
+  lateFeeGraceDays        Int           @default(5)
+  lateFeeCapPaise         BigInt        @default(0)
+
+  // GST configurations for Commercial Spaces
+  isGstApplicable         Boolean       @default(false)
+  gstRatePercent          Decimal       @default(18.0) @db.Decimal(4, 2)
+
+  // UPI AutoPay Mandate (Phase 4)
+  autopayMandateId        String?
+  autopayStatus           String?       // NONE, ACTIVE, PAUSED, REVOKED
+
+  status                  LeaseStatus   @default(ACTIVE)
+  notes                   String?
+  createdById             String?
+  createdAt               DateTime      @default(now()) @db.Timestamptz
+  updatedAt               DateTime      @updatedAt @db.Timestamptz
+  deletedAt               DateTime?     @db.Timestamptz
+
+  organization            Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  unit                    Unit          @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  tenants                 LeaseTenant[]
+  rentSchedules           RentSchedule[]
+  invoices                Invoice[]
+  deposits                Deposit[]
+
+  @@unique([organizationId, leaseNumber])
+  @@index([organizationId])
+  @@index([unitId])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model LeaseTenant {
+  id             String   @id @default(cuid())
+  leaseId        String
+  tenantId       String
+  isPrimaryPayer Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz
+
+  lease          Lease    @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([leaseId, tenantId])
+  @@index([leaseId])
+  @@index([tenantId])
+}
+
+model RentSchedule {
+  id                 String       @id @default(cuid())
+  organizationId     String
+  leaseId            String
+  cycleStart         DateTime     @db.Date
+  cycleEnd           DateTime     @db.Date
+  dueDate            DateTime     @db.Date
+  expectedRentPaise  BigInt
+  isGenerated        Boolean      @default(false)
+  createdAt          DateTime     @default(now()) @db.Timestamptz
+  updatedAt          DateTime     @updatedAt @db.Timestamptz
+
+  lease              Lease        @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+
+  @@unique([leaseId, cycleStart, cycleEnd])
+  @@index([organizationId, dueDate])
+}
+
+model AgreementTemplate {
+  id                      String       @id @default(cuid())
+  organizationId          String
+  name                    String       // e.g. "Standard 11-Month Residential Agreement (Kerala)"
+  version                 Int          @default(1)
+  content                 String       // Markdown / HTML template with variables
+  variables               String[]     // ["landlord_name", "tenant_name", "rent_amount", ...]
+  isLawyerReviewedNotice  Boolean      @default(true) // Notice banner: "Have this reviewed by a qualified legal professional"
+  isDefault               Boolean      @default(false)
+  createdById             String?
+  createdAt               DateTime     @default(now()) @db.Timestamptz
+  updatedAt               DateTime     @updatedAt @db.Timestamptz
+
+  organization            Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+// -------------------------------------------------------------
+// 5. INVOICES & BILLING ENGINE
+// -------------------------------------------------------------
+
+model Invoice {
+  id                  String             @id @default(cuid())
+  organizationId      String
+  leaseId             String
+  tenantId            String             // Primary payer
+  invoiceNumber       String             // Sequential per organization, e.g. INV-1001
+  issueDate           DateTime           @db.Date
+  dueDate             DateTime           @db.Date
+  billingCycleStart   DateTime           @db.Date
+  billingCycleEnd     DateTime           @db.Date
+
+  // Financial aggregates (in paise)
+  subtotalPaise       BigInt             @default(0)
+  taxPaise            BigInt             @default(0)
+  lateFeePaise        BigInt             @default(0)
+  discountPaise       BigInt             @default(0)
+  totalAmountPaise    BigInt             @default(0)
+  paidAmountPaise     BigInt             @default(0)
+  balanceAmountPaise  BigInt             @default(0)
+
+  status              InvoiceStatus      @default(ISSUED)
+  pdfUrl              String?
+  paymentLinkId       String?
+  paymentLinkUrl      String?
+  notes               String?
+  createdById         String?
+  createdAt           DateTime           @default(now()) @db.Timestamptz
+  updatedAt           DateTime           @updatedAt @db.Timestamptz
+  deletedAt           DateTime?          @db.Timestamptz
+
+  organization        Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lease               Lease              @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+  tenant              Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  lineItems           InvoiceLineItem[]
+  allocations         PaymentAllocation[]
+
+  // IDEMPOTENCY GUARANTEES:
+  // 1) Exactly one invoice per lease per billing cycle period
+  @@unique([leaseId, billingCycleStart, billingCycleEnd])
+  // 2) Unique sequential invoice number per organization
+  @@unique([organizationId, invoiceNumber])
+  @@index([organizationId, status])
+  @@index([tenantId])
+  @@index([dueDate])
+  @@index([deletedAt])
+}
+
+model InvoiceLineItem {
+  id               String          @id @default(cuid())
+  invoiceId        String
+  itemType         InvoiceItemType @default(BASE_RENT)
+  description      String
+  quantity         Decimal         @default(1.0) @db.Decimal(10, 3)
+  unitRatePaise    BigInt
+  amountPaise      BigInt          // Base amount in paise
+  gstRatePercent   Decimal         @default(0.0) @db.Decimal(4, 2)
+  gstAmountPaise   BigInt          @default(0)
+  totalPaise       BigInt          // amountPaise + gstAmountPaise
+  isWaived         Boolean         @default(false)
+  waiveReason      String?
+  createdAt        DateTime        @default(now()) @db.Timestamptz
+
+  invoice          Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+// -------------------------------------------------------------
+// 6. PAYMENTS, ALLOCATIONS & RECEIPTS
+// -------------------------------------------------------------
+
+model Payment {
+  id                    String                 @id @default(cuid())
+  organizationId        String
+  tenantId              String
+  paymentNumber         String                 // Sequential reference
+  amountPaise           BigInt                 // Total paid in paise
+  paymentDate           DateTime               @db.Timestamptz
+  method                PaymentMethod          @default(UPI)
+  status                PaymentStatus          @default(SUCCESS)
+  
+  // Gateway & Reconcile Data
+  gatewayProvider       PaymentGatewayProvider @default(MANUAL)
+  gatewayPaymentId      String?                // e.g. rzp_pay_xxx
+  gatewayPaymentLinkId  String?                // e.g. plink_xxx
+  utrOrReferenceNumber  String?                // Bank UTR or offline cheque/ref
+  notes                 String?
+  proofUrl              String?
+
+  // Receipt details
+  receiptNumber         String?                // e.g. REC-1001
+  receiptPdfUrl         String?
+  isReconciled          Boolean                @default(true)
+  createdById           String?
+  createdAt             DateTime               @default(now()) @db.Timestamptz
+  updatedAt             DateTime               @updatedAt @db.Timestamptz
+  deletedAt             DateTime?              @db.Timestamptz
+
+  organization          Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tenant                Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  allocations           PaymentAllocation[]
+  refunds               Refund[]
+
+  @@unique([organizationId, receiptNumber])
+  @@index([organizationId, status])
+  @@index([tenantId])
+  @@index([paymentDate])
+  @@index([gatewayPaymentId])
+  @@index([deletedAt])
+}
+
+model PaymentAllocation {
+  id                   String       @id @default(cuid())
+  organizationId       String
+  paymentId            String
+  invoiceId            String
+  allocatedAmountPaise BigInt
+  allocatedAt          DateTime     @default(now()) @db.Timestamptz
+
+  organization         Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payment              Payment      @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoice              Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([paymentId])
+  @@index([invoiceId])
+}
+
+model Refund {
+  id               String       @id @default(cuid())
+  organizationId   String
+  paymentId        String
+  amountPaise      BigInt
+  reason           String
+  gatewayRefundId  String?
+  status           String       @default("PROCESSED")
+  createdById      String?
+  createdAt        DateTime     @default(now()) @db.Timestamptz
+
+  payment          Payment      @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([paymentId])
+}
+
+// -------------------------------------------------------------
+// 7. SECURITY DEPOSITS & SETTLEMENT
+// -------------------------------------------------------------
+
+model Deposit {
+  id                  String               @id @default(cuid())
+  organizationId      String
+  leaseId             String
+  tenantId            String
+  totalReceivedPaise  BigInt               @default(0)
+  totalHeldPaise      BigInt               @default(0)
+  totalDeductedPaise  BigInt               @default(0)
+  totalRefundedPaise  BigInt               @default(0)
+  status              DepositStatus        @default(HELD)
+  settlementPdfUrl    String?
+  settledAt           DateTime?            @db.Timestamptz
+  createdAt           DateTime             @default(now()) @db.Timestamptz
+  updatedAt           DateTime             @updatedAt @db.Timestamptz
+
+  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lease               Lease                @relation(fields: [leaseId], references: [id], onDelete: Restrict)
+  tenant              Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  transactions        DepositTransaction[]
+
+  @@index([organizationId])
+  @@index([leaseId])
+  @@index([tenantId])
+}
+
+model DepositTransaction {
+  id              String                 @id @default(cuid())
+  organizationId  String
+  depositId       String
+  type            DepositTransactionType
+  amountPaise     BigInt
+  description     String
+  proofUrl        String?
+  transactionDate DateTime               @default(now()) @db.Timestamptz
+  createdById     String?
+
+  organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  deposit         Deposit                @relation(fields: [depositId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([depositId])
+}
+
+// -------------------------------------------------------------
+// 8. EXPENSES & MAINTENANCE
+// -------------------------------------------------------------
+
+model Expense {
+  id             String          @id @default(cuid())
+  organizationId String
+  propertyId     String
+  unitId         String?
+  category       ExpenseCategory @default(OTHER)
+  amountPaise    BigInt
+  expenseDate    DateTime        @db.Date
+  vendorName     String?
+  vendorPhone    String?
+  billUrl        String?
+  isRecurring    Boolean         @default(false)
+  notes          String?
+  createdById    String?
+  createdAt      DateTime        @default(now()) @db.Timestamptz
+  updatedAt      DateTime        @updatedAt @db.Timestamptz
+  deletedAt      DateTime?       @db.Timestamptz
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  property       Property        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unit           Unit?           @relation(fields: [unitId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([propertyId])
+  @@index([expenseDate])
+  @@index([deletedAt])
+}
+
+model MaintenanceRequest {
+  id                 String              @id @default(cuid())
+  organizationId     String
+  unitId             String
+  tenantId           String
+  ticketNumber       String              // e.g. TKT-101
+  title              String
+  description        String
+  category           String              // Plumbing, Electrical, Appliance
+  priority           MaintenancePriority @default(MEDIUM)
+  photos             String[]            @default([])
+  status             MaintenanceStatus   @default(OPEN)
+  assignedToName     String?
+  assignedToPhone    String?
+  estimatedCostPaise BigInt              @default(0)
+  actualCostPaise    BigInt              @default(0)
+  chargedToTenant    Boolean             @default(false)
+  resolvedAt         DateTime?           @db.Timestamptz
+  createdById        String?
+  createdAt          DateTime            @default(now()) @db.Timestamptz
+  updatedAt          DateTime            @updatedAt @db.Timestamptz
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  unit               Unit                @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  tenant             Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([unitId])
+  @@index([tenantId])
+  @@index([status])
+}
+
+// -------------------------------------------------------------
+// 9. NOTIFICATIONS & REMINDER RULES
+// -------------------------------------------------------------
+
+model NotificationTemplate {
+  id                 String              @id @default(cuid())
+  organizationId     String
+  channel            NotificationChannel @default(WHATSAPP)
+  eventTrigger       NotificationTrigger
+  title              String
+  templateBody       String              // e.g. "Dear {tenant_name}, rent of {amount} is due on {due_date}..."
+  externalTemplateId String?             // Meta WhatsApp HSM ID
+  isActive           Boolean             @default(true)
+  createdAt          DateTime            @default(now()) @db.Timestamptz
+  updatedAt          DateTime            @updatedAt @db.Timestamptz
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+model NotificationLog {
+  id                 String              @id @default(cuid())
+  organizationId     String
+  tenantId           String?
+  channel            NotificationChannel
+  recipient          String              // Phone or Email
+  messageBody        String
+  status             NotificationStatus  @default(SENT)
+  providerMessageId  String?
+  errorMessage       String?
+  sentAt             DateTime            @default(now()) @db.Timestamptz
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tenant             Tenant?             @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([tenantId])
+  @@index([sentAt])
+}
+
+model ReminderRule {
+  id             String              @id @default(cuid())
+  organizationId String
+  daysOffset     Int                 // -3 (3 days before), 0 (due date), 2 (2 days after), etc.
+  channel        NotificationChannel @default(WHATSAPP)
+  sendTimeIst    String              @default("10:00") // Time in IST
+  isActive       Boolean             @default(true)
+  createdAt      DateTime            @default(now()) @db.Timestamptz
+  updatedAt      DateTime            @updatedAt @db.Timestamptz
+
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+// -------------------------------------------------------------
+// 10. AUDIT, WEBHOOKS, SAAS PLANS & BULK IMPORT
+// -------------------------------------------------------------
+
+model AuditLog {
+  id             String       @id @default(cuid())
+  organizationId String?
+  userId         String?
+  action         AuditAction
+  entityType     String       // e.g. "INVOICE", "PAYMENT", "LEASE"
+  entityId       String
+  ipAddress      String?
+  userAgent      String?
+  oldValues      Json?
+  newValues      Json?
+  reason         String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz
+
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model WebhookEvent {
+  id             String                 @id @default(cuid())
+  provider       PaymentGatewayProvider
+  eventId        String                 // Provider event id (e.g. event_xxx)
+  eventType      String
+  payload        Json
+  status         String                 @default("PENDING") // PENDING, PROCESSED, FAILED
+  retryCount     Int                    @default(0)
+  processedAt    DateTime?              @db.Timestamptz
+  errorMessage   String?
+  createdAt      DateTime               @default(now()) @db.Timestamptz
+
+  @@unique([provider, eventId])
+  @@index([provider, status])
+  @@index([createdAt])
+}
+
+model Plan {
+  id                       String         @id @default(cuid())
+  name                     String         @unique // FREE, STARTER, PRO, BUSINESS
+  maxUnits                 Int            @default(5)
+  pricePerUnitMonthlyPaise BigInt         @default(0)
+  features                 Json?          // Enabled modules & limitations
+  isActive                 Boolean        @default(true)
+  createdAt                DateTime       @default(now()) @db.Timestamptz
+
+  subscriptions            Subscription[]
+}
+
+model Subscription {
+  id                    String       @id @default(cuid())
+  organizationId        String
+  planId                String
+  status                String       @default("ACTIVE") // TRIAL, ACTIVE, PAST_DUE, CANCELLED
+  currentPeriodStart    DateTime     @db.Date
+  currentPeriodEnd      DateTime     @db.Date
+  gatewaySubscriptionId String?
+  createdAt             DateTime     @default(now()) @db.Timestamptz
+  updatedAt             DateTime     @updatedAt @db.Timestamptz
+
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan                  Plan         @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+}
+
+model ImportJob {
+  id             String       @id @default(cuid())
+  organizationId String
+  fileUrl        String
+  status         String       @default("PENDING") // PENDING, VALIDATED, COMPLETED, FAILED
+  totalRows      Int          @default(0)
+  successfulRows Int          @default(0)
+  errorReport    Json?
+  createdAt      DateTime     @default(now()) @db.Timestamptz
+  updatedAt      DateTime     @updatedAt @db.Timestamptz
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}

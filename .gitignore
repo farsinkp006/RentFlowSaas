@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+.next/
+out/
+build/
+
+# Environment variables
+.env
+.env*.local
+
+# Recordings & Test Artifacts
+recordings/
+playwright-report/
+test-results/
+
+# OS & Logs
+.DS_Store
+*.log
+npm-debug.log*
+
+.vercel
+.env*
+!.env.example
+tsconfig.tsbuildinfo

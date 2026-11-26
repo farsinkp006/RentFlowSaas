@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.env
+.env.*
+recordings
+tests
+docs
+docker-compose.yml
+tsconfig.tsbuildinfo
+vitest.config.ts
